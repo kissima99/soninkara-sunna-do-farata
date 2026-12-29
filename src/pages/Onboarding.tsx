@@ -409,13 +409,6 @@ export default function Onboarding() {
 
               {currentStep.id === "account" && (
                 <div className="space-y-4">
-                  <div className="rounded-2xl border border-gold-200 bg-gold-50 px-4 py-3 text-sm text-brand-900">
-                    <p className="flex items-start gap-2">
-                      <Lock className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" />
-                      Uniquement email et mot de passe — aucune connexion Gmail
-                      ou réseau social n&apos;est requise.
-                    </p>
-                  </div>
                   <div className="space-y-2">
                     <Label htmlFor="email" className="text-brand-900">Adresse email</Label>
                     <div className="relative">
