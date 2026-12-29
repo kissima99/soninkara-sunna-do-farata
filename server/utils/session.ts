@@ -1,4 +1,5 @@
 import { createError } from "nitro/h3";
+import { logDiag } from "./diag";
 
 const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL ?? "";
 const AUTH_TIMEOUT_MS = 8_000;
@@ -66,14 +67,17 @@ export function normalizeAuthCookieHeader(
   return normalized.join("; ");
 }
 
-async function fetchSession(cookie: string): Promise<Response | null> {
+async function fetchSession(
+  cookie: string,
+): Promise<{ res: Response | null; error: unknown }> {
   try {
-    return await fetch(`${NEON_AUTH_BASE_URL}/get-session`, {
+    const res = await fetch(`${NEON_AUTH_BASE_URL}/get-session`, {
       headers: { cookie },
       signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
     });
-  } catch {
-    return null;
+    return { res, error: null };
+  } catch (error) {
+    return { res: null, error };
   }
 }
 
@@ -88,21 +92,45 @@ export async function getSessionFromCookie(
 
   // Une coupure réseau ponctuelle vers Neon Auth ne doit pas produire d'erreur 500 :
   // on retente une fois, puis on renvoie une erreur 503 explicite si le service reste injoignable.
-  let res = await fetchSession(cookie);
-  if (!res) res = await fetchSession(cookie);
-  if (!res) {
+  let attempt = await fetchSession(cookie);
+  if (!attempt.res) attempt = await fetchSession(cookie);
+  if (!attempt.res) {
+    logDiag("session.fetch-failed", {
+      error: attempt.error,
+      cookie: cookie.slice(0, 600),
+    });
     throw createError({
       statusCode: 503,
       statusMessage:
         "Le service de connexion est momentanément indisponible. Merci de réessayer dans un instant.",
     });
   }
-  if (!res.ok) return null;
 
+  if (!attempt.res.ok) {
+    const body = await attempt.res.text().catch(() => "");
+    logDiag("session.upstream-error", {
+      status: attempt.res.status,
+      body: body.slice(0, 500),
+      cookie: cookie.slice(0, 600),
+    });
+    return null;
+  }
+
+  const text = await attempt.res.text().catch(() => "");
   try {
-    const session = (await res.json()) as Session;
+    const session = JSON.parse(text) as Session;
+    if (!session?.user) {
+      logDiag("session.empty", {
+        body: text.slice(0, 500),
+        cookie: cookie.slice(0, 600),
+      });
+    }
     return session?.user ? session : null;
-  } catch {
+  } catch (error) {
+    logDiag("session.parse-error", {
+      error,
+      body: text.slice(0, 500),
+    });
     return null;
   }
 }
