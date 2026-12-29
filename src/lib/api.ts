@@ -11,16 +11,34 @@ import type {
 
 const API_BASE = "/api";
 
-async function readError(response: Response): Promise<Error> {
-  let message = `Erreur ${response.status}`;
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  let message =
+    response.status >= 500
+      ? "Une erreur est survenue côté serveur. Merci de réessayer dans un instant."
+      : `Erreur ${response.status}`;
   try {
     const data = await response.json();
-    if (data?.statusMessage) message = data.statusMessage;
-    else if (data?.message) message = data.message;
+    const detail =
+      (typeof data?.statusMessage === "string" && data.statusMessage.trim()) ||
+      (typeof data?.message === "string" && data.message.trim()) ||
+      (Array.isArray(data?.stack) && typeof data.stack[0] === "string"
+        ? data.stack[0].trim()
+        : "");
+    if (detail) message = detail;
   } catch {
     // keep fallback message
   }
-  return new Error(message);
+  return new ApiError(message, response.status);
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {

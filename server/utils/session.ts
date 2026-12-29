@@ -1,4 +1,7 @@
+import { createError } from "nitro/h3";
+
 const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL ?? "";
+const AUTH_TIMEOUT_MS = 8_000;
 
 export type Session = {
   user: {
@@ -63,6 +66,17 @@ export function normalizeAuthCookieHeader(
   return normalized.join("; ");
 }
 
+async function fetchSession(cookie: string): Promise<Response | null> {
+  try {
+    return await fetch(`${NEON_AUTH_BASE_URL}/get-session`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function getSessionFromCookie(
   cookieHeader: string | null,
   isHttp: boolean,
@@ -72,11 +86,23 @@ export async function getSessionFromCookie(
   const cookie = normalizeAuthCookieHeader(cookieHeader, isHttp);
   if (!cookie) return null;
 
-  const res = await fetch(`${NEON_AUTH_BASE_URL}/get-session`, {
-    headers: { cookie },
-  });
+  // Une coupure réseau ponctuelle vers Neon Auth ne doit pas produire d'erreur 500 :
+  // on retente une fois, puis on renvoie une erreur 503 explicite si le service reste injoignable.
+  let res = await fetchSession(cookie);
+  if (!res) res = await fetchSession(cookie);
+  if (!res) {
+    throw createError({
+      statusCode: 503,
+      statusMessage:
+        "Le service de connexion est momentanément indisponible. Merci de réessayer dans un instant.",
+    });
+  }
   if (!res.ok) return null;
 
-  const session = (await res.json()) as Session;
-  return session?.user ? session : null;
+  try {
+    const session = (await res.json()) as Session;
+    return session?.user ? session : null;
+  } catch {
+    return null;
+  }
 }

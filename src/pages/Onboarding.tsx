@@ -18,7 +18,7 @@ import {
 import { toast } from "sonner";
 import { authClient, useAuthSession } from "@/lib/auth-client";
 import { useMe } from "@/hooks/use-me";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { Gender, ProfilePayload } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -299,10 +299,25 @@ export default function Onboarding() {
       photo_visible_on_request: form.photoVisibleOnRequest,
     };
 
-    await api.saveProfile(payload);
-    if (photoFile) {
-      await api.uploadPhoto(photoFile);
+    try {
+      await api.saveProfile(payload);
+    } catch (err) {
+      // Erreur serveur/réseau ponctuelle : on retente une fois (l'enregistrement est un upsert).
+      if (!(err instanceof ApiError) || err.status < 500) throw err;
+      await api.saveProfile(payload);
     }
+
+    if (photoFile) {
+      try {
+        await api.uploadPhoto(photoFile);
+      } catch {
+        // Le profil est bien enregistré : la photo pourra être ajoutée depuis « Mon Profil ».
+        toast.error(
+          "Votre profil est enregistré, mais la photo n'a pas pu être envoyée. Vous pourrez l'ajouter depuis « Mon Profil ».",
+        );
+      }
+    }
+
     await queryClient.invalidateQueries({ queryKey: ["me"] });
     navigate("/welcome", { replace: true });
   };

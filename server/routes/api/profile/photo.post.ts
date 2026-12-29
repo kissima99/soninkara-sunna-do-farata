@@ -3,6 +3,7 @@ import {
   createError,
   getRequestHeader,
   readRawBody,
+  type H3Event,
 } from "nitro/h3";
 import {
   mapProfile,
@@ -52,6 +53,15 @@ function sniffMime(bytes: Buffer): string | null {
 }
 
 export default defineHandler(async (event) => {
+  try {
+    return await uploadPhoto(event);
+  } catch (error) {
+    console.error("[api/profile/photo] Échec de l'envoi de la photo :", error);
+    throw error;
+  }
+});
+
+async function uploadPhoto(event: H3Event) {
   const { profile } = await requireProfile(event);
 
   const rawBody = await readRawBody(event, false);
@@ -110,4 +120,4 @@ export default defineHandler(async (event) => {
     profile: mapProfile(updated as Profile),
     profile_photo_url: photoUrl,
   };
-});
+}

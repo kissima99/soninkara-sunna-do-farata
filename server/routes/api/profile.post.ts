@@ -1,5 +1,5 @@
 import { defineHandler } from "nitro";
-import { createError, readBody } from "nitro/h3";
+import { createError, readBody, type H3Event } from "nitro/h3";
 import { mapProfile, requireSession, type Profile } from "../../utils/currentUser";
 import { sql } from "../../utils/db";
 
@@ -33,6 +33,15 @@ function cleanOptional(value: unknown, max = 200): string | null {
 }
 
 export default defineHandler(async (event) => {
+  try {
+    return await saveProfile(event);
+  } catch (error) {
+    console.error("[api/profile] Échec de l'enregistrement du profil :", error);
+    throw error;
+  }
+});
+
+async function saveProfile(event: H3Event) {
   const session = await requireSession(event);
   const body = await readBody<ProfileBody>(event);
 
@@ -119,4 +128,4 @@ export default defineHandler(async (event) => {
   `;
 
   return { profile: mapProfile(profile as Profile) };
-});
+}
