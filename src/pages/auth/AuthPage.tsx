@@ -1,4 +1,5 @@
-import { Link, useParams } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AuthView } from "@neondatabase/auth/react";
 import { Logo } from "@/components/brand/Logo";
 import { Heart, ShieldCheck, Sparkles } from "lucide-react";
@@ -21,6 +22,19 @@ const TITLES: Record<string, { title: string; subtitle: string }> = {
 
 export default function AuthPage() {
   const { path = "sign-in" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Après une réinitialisation (ou un lien expiré), le SDK redirige vers la
+  // connexion en conservant `token` / `error` dans l'URL : on nettoie.
+  useEffect(() => {
+    if (path !== "sign-in") return;
+    if (!searchParams.has("token") && !searchParams.has("error")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("token");
+    next.delete("error");
+    setSearchParams(next, { replace: true });
+  }, [path, searchParams, setSearchParams]);
+
   const copy = TITLES[path] ?? {
     title: "Espace membre",
     subtitle: "Accédez à votre espace SONINKARA SUNNA DO FARATA.",
@@ -76,14 +90,37 @@ export default function AuthPage() {
             <AuthView path={path} redirectTo="/" />
           </div>
 
+          {path === "reset-password" && (
+            <p className="mt-4 text-center text-sm text-ink-light">
+              Lien expiré ?{" "}
+              <Link
+                to="/auth/forgot-password"
+                className="font-semibold text-gold-700 hover:underline"
+              >
+                Recevoir un nouveau lien
+              </Link>
+            </p>
+          )}
+
           <p className="mt-5 text-center text-sm text-ink-light">
-            Nouveau membre ?{" "}
-            <Link
-              to="/onboarding"
-              className="font-semibold text-gold-700 hover:underline"
-            >
-              Créer mon profil
-            </Link>
+            {path === "forgot-password" || path === "reset-password" ? (
+              <Link
+                to="/auth/sign-in"
+                className="font-semibold text-gold-700 hover:underline"
+              >
+                Retour à la connexion
+              </Link>
+            ) : (
+              <>
+                Nouveau membre ?{" "}
+                <Link
+                  to="/onboarding"
+                  className="font-semibold text-gold-700 hover:underline"
+                >
+                  Créer mon profil
+                </Link>
+              </>
+            )}
           </p>
         </div>
       </main>
