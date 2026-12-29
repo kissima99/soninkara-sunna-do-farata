@@ -1,82 +1,103 @@
-import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { SearchX, RefreshCw } from "lucide-react";
+import { api } from "@/lib/api";
+import type { ProfileFilters, PublicProfile } from "@/lib/types";
 import { ProfileCard } from "./ProfileCard";
-import { profilesApi } from "@/lib/api";
-import { Plus } from "lucide-react";
 
-type Profile = {
-  id: string;
-  first_name: string;
-  last_name: string;
-  age: number;
-  country: string;
-  city: string;
-  profession: string;
-  profile_photo_url: string | null;
-  photo_blurred: boolean;
-  is_verified: boolean;
-  origin_village?: string | null;
+type ProfileGridProps = {
+  filters: ProfileFilters;
+  onSelect: (profile: PublicProfile) => void;
 };
 
-export const ProfileGrid: React.FC<{ currentUserId: string }> = ({ currentUserId }) => {
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({
-    gender: "",
-    minAge: "",
-    maxAge: "",
-    country: "",
-    city: "",
-    originVillage: "",
-    maritalStatus: "",
+export function ProfileGrid({ filters, onSelect }: ProfileGridProps) {
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ["profiles", filters],
+    queryFn: () => api.listProfiles(filters),
   });
 
-  useEffect(() => {
-    loadProfiles();
-  }, [filters]);
+  const profiles = data?.profiles ?? [];
 
-  const loadProfiles = async () => {
-    setLoading(true);
-    try {
-      const data = await profilesApi.getAll({
-        ...filters,
-        excludeId: currentUserId,
-      });
-      setProfiles(data.profiles || []);
-    } catch (error) {
-      console.error("Error loading profiles:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
+  if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-900 mb-4"></div>
-        <p className="text-indigo-600 font-medium">Chargement des profils...</p>
+      <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div
+            key={index}
+            className="overflow-hidden rounded-3xl border border-brand-900/10 bg-white shadow-soft"
+          >
+            <div className="h-56 animate-pulse bg-cream-200" />
+            <div className="space-y-3 p-5">
+              <div className="h-5 w-2/3 animate-pulse rounded-full bg-cream-200" />
+              <div className="h-4 w-1/2 animate-pulse rounded-full bg-cream-200" />
+              <div className="h-4 w-3/4 animate-pulse rounded-full bg-cream-200" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="mt-8 rounded-3xl border border-brand-900/10 bg-white p-10 text-center shadow-soft">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-500">
+          <RefreshCw className="h-6 w-6" />
+        </div>
+        <h3 className="font-display text-xl font-bold text-brand-900">
+          Impossible de charger les profils
+        </h3>
+        <p className="mt-1 text-sm text-ink-light">
+          Vérifiez votre connexion puis réessayez.
+        </p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-brand-900 px-5 py-2.5 text-sm font-semibold text-cream-50 hover:bg-brand-800"
+        >
+          <RefreshCw className="h-4 w-4" /> Réessayer
+        </button>
       </div>
     );
   }
 
   if (profiles.length === 0) {
     return (
-      <div className="text-center py-20">
-        <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Plus className="w-8 h-8 text-indigo-600" />
+      <div className="mt-8 rounded-3xl border border-dashed border-brand-900/20 bg-white/70 p-10 text-center">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-cream-100 text-brand-700">
+          <SearchX className="h-6 w-6" />
         </div>
-        <h3 className="text-lg font-bold text-indigo-900 mb-2">Aucun profil trouvé</h3>
-        <p className="text-muted-foreground">
-          Essayez d'ajuster vos filtres de recherche.
+        <h3 className="font-display text-xl font-bold text-brand-900">
+          Aucun profil ne correspond
+        </h3>
+        <p className="mt-1 text-sm text-ink-light">
+          Essayez d&apos;élargir vos critères de recherche (âge, pays, origine...).
         </p>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      {profiles.map((profile) => (
-        <ProfileCard key={profile.id} {...profile} />
-      ))}
+    <div className="mt-6">
+      <div className="mb-4 flex items-center justify-between">
+        <p className="text-sm font-medium text-ink-light">
+          {profiles.length} profil{profiles.length > 1 ? "s" : ""} trouvé
+          {profiles.length > 1 ? "s" : ""}
+          {isFetching && (
+            <span className="ml-2 inline-flex items-center gap-1 text-xs text-gold-700">
+              <RefreshCw className="h-3 w-3 animate-spin" /> mise à jour...
+            </span>
+          )}
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {profiles.map((profile) => (
+          <ProfileCard
+            key={profile.id}
+            profile={profile}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
     </div>
   );
-};
+}

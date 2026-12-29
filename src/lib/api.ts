@@ -1,66 +1,92 @@
+import type {
+  ChatMessage,
+  Conversation,
+  MyProfile,
+  ProfileDetail,
+  ProfileFilters,
+  ProfilePayload,
+  PublicProfile,
+  WhatsappState,
+} from "@/lib/types";
+
 const API_BASE = "/api";
 
-export async function apiRequest(
-  path: string,
-  options: RequestInit = {}
-): Promise<any> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...options.headers,
+      ...(options.headers ?? {}),
     },
     ...options,
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.statusMessage || `Erreur ${response.status}`);
+    let message = `Erreur ${response.status}`;
+    try {
+      const data = await response.json();
+      if (data?.statusMessage) message = data.statusMessage;
+      else if (data?.message) message = data.message;
+    } catch {
+      // keep fallback message
+    }
+    throw new Error(message);
   }
 
-  return response.json();
+  return response.json() as Promise<T>;
 }
 
-export const usersApi = {
-  create: (data: any) => apiRequest("/users", { method: "POST", body: JSON.stringify(data) }),
-  getById: (id: string) => apiRequest(`/users/me?userId=${id}`),
-  update: (id: string, data: any) => apiRequest(`/profiles?userId=${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-};
+export const api = {
+  me: () =>
+    request<{
+      user: { id: string; name: string; email: string } | null;
+      profile: MyProfile | null;
+    }>("/me"),
 
-export const profilesApi = {
-  getAll: (params?: {
-    gender?: string;
-    minAge?: string;
-    maxAge?: string;
-    country?: string;
-    city?: string;
-    originVillage?: string;
-    maritalStatus?: string;
-    excludeId?: string;
-  }) => {
-    const searchParams = new URLSearchParams();
-    if (params?.gender) searchParams.set("gender", params.gender);
-    if (params?.minAge) searchParams.set("minAge", params.minAge);
-    if (params?.maxAge) searchParams.set("maxAge", params.maxAge);
-    if (params?.country) searchParams.set("country", params.country);
-    if (params?.city) searchParams.set("city", params.city);
-    if (params?.originVillage) searchParams.set("originVillage", params.originVillage);
-    if (params?.maritalStatus) searchParams.set("maritalStatus", params.maritalStatus);
-    if (params?.excludeId) searchParams.set("excludeId", params.excludeId);
-    return apiRequest(`/profiles?${searchParams.toString()}`);
+  saveProfile: (payload: ProfilePayload) =>
+    request<{ profile: MyProfile }>("/profile", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listProfiles: (filters: ProfileFilters = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && String(value).trim() !== "") {
+        params.set(key, String(value));
+      }
+    });
+    const suffix = params.toString() ? `?${params.toString()}` : "";
+    return request<{ profiles: PublicProfile[] }>(`/profiles${suffix}`);
   },
-  getById: (id: string) => apiRequest(`/profiles/${id}`),
-};
 
-export const messagesApi = {
-  getConversation: (user1: string, user2: string) =>
-    apiRequest(`/messages?user1=${user1}&user2=${user2}`),
-  send: (data: { senderId: string; receiverId: string; content: string; whatsappShared?: boolean }) =>
-    apiRequest("/messages", { method: "POST", body: JSON.stringify(data) }),
-};
+  getProfile: (id: string) =>
+    request<{ profile: ProfileDetail; whatsapp: { mutual: boolean } }>(
+      `/profiles/${id}`,
+    ),
 
-export const authApi = {
-  login: (data: { email: string; password: string }) =>
-    apiRequest("/auth/login", { method: "POST", body: JSON.stringify(data) }),
-  register: (data: any) =>
-    apiRequest("/auth/register", { method: "POST", body: JSON.stringify(data) }),
+  listConversations: () =>
+    request<{ conversations: Conversation[] }>("/conversations"),
+
+  listMessages: (partnerId: string) =>
+    request<{ messages: ChatMessage[] }>(
+      `/messages?partnerId=${encodeURIComponent(partnerId)}`,
+    ),
+
+  sendMessage: (receiverId: string, content: string) =>
+    request<{ message: ChatMessage }>("/messages", {
+      method: "POST",
+      body: JSON.stringify({ receiverId, content }),
+    }),
+
+  getWhatsapp: (partnerId: string) =>
+    request<WhatsappState>(
+      `/whatsapp?partnerId=${encodeURIComponent(partnerId)}`,
+    ),
+
+  shareWhatsapp: (partnerId: string) =>
+    request<WhatsappState>("/whatsapp", {
+      method: "POST",
+      body: JSON.stringify({ partnerId }),
+    }),
 };

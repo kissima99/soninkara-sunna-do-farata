@@ -1,0 +1,122 @@
+import { defineHandler } from "nitro";
+import { createError, readBody } from "nitro/h3";
+import { mapProfile, requireSession, type Profile } from "../../utils/currentUser";
+import { sql } from "../../utils/db";
+
+type ProfileBody = {
+  first_name?: string;
+  last_name?: string;
+  gender?: string;
+  age?: number | string;
+  country?: string;
+  city?: string;
+  origin_village?: string | null;
+  phone?: string | null;
+  whatsapp_number?: string | null;
+  marital_status?: string;
+  education?: string;
+  profession?: string;
+  religious_practice?: string;
+  bio?: string | null;
+  profile_photo_url?: string | null;
+  photo_blurred?: boolean;
+  photo_visible_on_request?: boolean;
+};
+
+function cleanText(value: unknown, max = 200): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function cleanOptional(value: unknown, max = 200): string | null {
+  const text = cleanText(value, max);
+  return text.length > 0 ? text : null;
+}
+
+export default defineHandler(async (event) => {
+  const session = await requireSession(event);
+  const body = await readBody<ProfileBody>(event);
+
+  if (!body) {
+    throw createError({ statusCode: 400, statusMessage: "Données manquantes" });
+  }
+
+  const firstName = cleanText(body.first_name, 80);
+  const lastName = cleanText(body.last_name, 80);
+  const gender = body.gender === "Femme" ? "Femme" : body.gender === "Homme" ? "Homme" : "";
+  const age = Number(body.age);
+  const country = cleanText(body.country, 100);
+  const city = cleanText(body.city, 100);
+  const maritalStatus = cleanText(body.marital_status, 60);
+  const education = cleanText(body.education, 120);
+  const profession = cleanText(body.profession, 120);
+  const religiousPractice = cleanText(body.religious_practice, 80);
+
+  if (
+    !firstName ||
+    !lastName ||
+    !gender ||
+    !country ||
+    !city ||
+    !maritalStatus ||
+    !education ||
+    !profession ||
+    !religiousPractice
+  ) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Merci de compléter tous les champs obligatoires",
+    });
+  }
+
+  if (!Number.isInteger(age) || age < 18 || age > 99) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "L'âge doit être compris entre 18 et 99 ans",
+    });
+  }
+
+  const phone = cleanOptional(body.phone, 40);
+  const whatsappNumber = cleanOptional(body.whatsapp_number, 40) ?? phone;
+
+  const [profile] = await sql`
+    INSERT INTO users (
+      auth_user_id, email, first_name, last_name, gender, age,
+      country, city, origin_village, phone, whatsapp_number,
+      marital_status, education, profession, religious_practice,
+      bio, profile_photo_url, photo_blurred, photo_visible_on_request,
+      onboarding_completed
+    ) VALUES (
+      ${session.user.id}, ${session.user.email}, ${firstName}, ${lastName},
+      ${gender}, ${age}, ${country}, ${city},
+      ${cleanOptional(body.origin_village, 120)}, ${phone}, ${whatsappNumber},
+      ${maritalStatus}, ${education}, ${profession}, ${religiousPractice},
+      ${cleanOptional(body.bio, 2000)}, ${cleanOptional(body.profile_photo_url, 2000)},
+      ${Boolean(body.photo_blurred)}, ${Boolean(body.photo_visible_on_request)},
+      true
+    )
+    ON CONFLICT (auth_user_id) DO UPDATE SET
+      email = EXCLUDED.email,
+      first_name = EXCLUDED.first_name,
+      last_name = EXCLUDED.last_name,
+      gender = EXCLUDED.gender,
+      age = EXCLUDED.age,
+      country = EXCLUDED.country,
+      city = EXCLUDED.city,
+      origin_village = EXCLUDED.origin_village,
+      phone = EXCLUDED.phone,
+      whatsapp_number = EXCLUDED.whatsapp_number,
+      marital_status = EXCLUDED.marital_status,
+      education = EXCLUDED.education,
+      profession = EXCLUDED.profession,
+      religious_practice = EXCLUDED.religious_practice,
+      bio = EXCLUDED.bio,
+      profile_photo_url = EXCLUDED.profile_photo_url,
+      photo_blurred = EXCLUDED.photo_blurred,
+      photo_visible_on_request = EXCLUDED.photo_visible_on_request,
+      onboarding_completed = true,
+      updated_at = NOW()
+    RETURNING *
+  `;
+
+  return { profile: mapProfile(profile as Profile) };
+});

@@ -1,79 +1,166 @@
-import { Link, useLocation } from "react-router-dom";
-import { Menu, X, Phone, MessageCircle, User, ShieldCheck, Home } from "lucide-react";
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Heart,
+  LogOut,
+  Menu,
+  MessageCircle,
+  ShieldCheck,
+  User,
+  X,
+} from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
+import { authClient, useAuthSession } from "@/lib/auth-client";
+import { useMe } from "@/hooks/use-me";
 
-const Navbar = ({ currentUser, onLogout }: { currentUser: any; onLogout: () => void }) => {
+const NAV_LINKS = [
+  { to: "/", label: "Accueil", icon: Heart },
+  { to: "/messages", label: "Messages", icon: MessageCircle },
+  { to: "/profile", label: "Mon Profil", icon: User },
+  { to: "/about", label: "À propos", icon: ShieldCheck },
+];
+
+export function Navbar() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const session = useAuthSession();
+  const me = useMe();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isActive = (path: string) => location.pathname === path;
+  const isLoggedIn = Boolean(session.data?.user);
+  const profile = me.data?.profile;
+
+  const handleSignOut = async () => {
+    try {
+      await authClient.signOut({});
+    } finally {
+      queryClient.clear();
+      setMobileOpen(false);
+      navigate("/auth/sign-in", { replace: true });
+    }
+  };
+
+  const isActive = (path: string) =>
+    path === "/" ? location.pathname === "/" : location.pathname.startsWith(path);
 
   return (
-    <nav className="fixed top-0 w-full z-50 bg-white/90 backdrop-blur-md border-b border-indigo-900/10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-indigo-900 rounded-lg flex items-center justify-center text-gold-500 font-bold text-lg">
-              S
-            </div>
-            <Link to="/" className="flex items-center gap-2">
-              <span className="font-playfair text-2xl font-bold text-indigo-900 tracking-tight">
-                SONINKARA
-              </span>
-              <span className="font-playfair text-2xl font-bold text-gold-500 tracking-tight">
-                SUNNA DO FARATA
-              </span>
-            </Link>
-          </div>
+    <header className="sticky top-0 z-40 border-b border-brand-900/10 bg-cream-50/90 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Logo />
 
-          <div className="hidden md:flex items-center gap-6">
-            <Link
-              to="/"
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
-                isActive("/")
-                  ? "bg-indigo-900 text-white"
-                  : "text-indigo-900 hover:bg-indigo-50"
-              }`}
-            >
-              Accueil
-            </Link>
-            <Link
-              to="/about"
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
-                isActive("/about")
-                  ? "bg-indigo-900 text-white"
-                  : "text-indigo-900 hover:bg-indigo-50"
-              }`}
-            >
-              À propos
-            </Link>
-            <button
-              onClick={onLogout}
-              className="px-4 py-2 rounded-xl text-sm font-medium text-indigo-900 transition-colors hover:bg-indigo-50"
-            >
-              Déconnexion
-            </button>
-          </div>
+        {isLoggedIn && (
+          <nav className="hidden items-center gap-1 rounded-full border border-brand-900/10 bg-white/70 p-1 lg:flex">
+            {NAV_LINKS.map((link) => {
+              const Icon = link.icon;
+              const active = isActive(link.to);
+              return (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                    active
+                      ? "bg-brand-900 text-cream-50 shadow-soft"
+                      : "text-brand-900 hover:bg-brand-50"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? "text-gold-400" : "text-gold-600"}`} />
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
 
-          <div className="flex items-center gap-3">
-            <div className="hidden md:flex items-center gap-2 text-sm">
-              <div className="w-2 h-2 rounded-full bg-green-500"></div>
-              <span className="text-indigo-900 font-medium">{currentUser?.first_name}</span>
-            </div>
-            <button
-              onClick={onLogout}
-              className="p-2 text-indigo-900 hover:text-gold-500 transition-colors"
-              aria-label="Déconnexion"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <button className="md:hidden p-2 text-indigo-900" aria-label="Menu">
-            <Menu className="w-6 h-6" />
-          </button>
+        <div className="flex items-center gap-2">
+          {isLoggedIn ? (
+            <>
+              <div className="hidden items-center gap-3 rounded-full border border-brand-900/10 bg-white px-3 py-1.5 sm:flex">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-900 font-display text-sm font-bold text-gold-400">
+                  {profile?.first_name?.charAt(0) ?? session.data?.user?.name?.charAt(0) ?? "S"}
+                </span>
+                <div className="leading-tight">
+                  <p className="text-sm font-semibold text-brand-900">
+                    {profile?.first_name ?? "Membre"}
+                  </p>
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-gold-600">
+                    Membre
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={handleSignOut}
+                title="Déconnexion"
+                aria-label="Déconnexion"
+                className="hidden h-10 w-10 items-center justify-center rounded-full border border-brand-900/10 bg-white text-brand-900 transition-colors hover:border-gold-400 hover:text-gold-700 sm:flex"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setMobileOpen((v) => !v)}
+                aria-label="Menu"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-brand-900/10 bg-white text-brand-900 lg:hidden"
+              >
+                {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/auth/sign-in"
+                className="rounded-full px-4 py-2 text-sm font-semibold text-brand-900 transition-colors hover:bg-brand-50"
+              >
+                Se connecter
+              </Link>
+              <Link
+                to="/onboarding"
+                className="hidden rounded-full bg-gradient-to-r from-gold-500 to-gold-600 px-4 py-2 text-sm font-bold text-brand-950 shadow-gold transition-transform hover:-translate-y-0.5 sm:block"
+              >
+                Créer mon profil
+              </Link>
+              <Link
+                to="/about"
+                className="rounded-full px-3 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-50 lg:hidden"
+              >
+                À propos
+              </Link>
+            </>
+          )}
         </div>
       </div>
-    </nav>
-  );
-};
 
-export default Navbar;
+      {isLoggedIn && mobileOpen && (
+        <div className="border-t border-brand-900/10 bg-white px-4 py-3 lg:hidden">
+          <nav className="flex flex-col gap-1">
+            {NAV_LINKS.map((link) => {
+              const Icon = link.icon;
+              const active = isActive(link.to);
+              return (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold ${
+                    active
+                      ? "bg-brand-900 text-cream-50"
+                      : "text-brand-900 hover:bg-brand-50"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? "text-gold-400" : "text-gold-600"}`} />
+                  {link.label}
+                </Link>
+              );
+            })}
+            <button
+              onClick={handleSignOut}
+              className="mt-2 flex items-center gap-3 rounded-xl border border-brand-900/10 px-4 py-3 text-sm font-semibold text-brand-900"
+            >
+              <LogOut className="h-4 w-4 text-gold-600" /> Déconnexion
+            </button>
+          </nav>
+        </div>
+      )}
+    </header>
+  );
+}

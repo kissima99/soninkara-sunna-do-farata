@@ -1,36 +1,25 @@
-import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { RequireAuth } from "@/components/RequireAuth";
 import { WelcomeScreen } from "@/components/onboarding/WelcomeScreen";
+import { useMe } from "@/hooks/use-me";
 
-const Welcome = () => {
+function WelcomeContent() {
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const stored = localStorage.getItem("soninkara_user");
-    if (!stored) {
-      navigate("/onboarding");
-      return;
-    }
-    const user = JSON.parse(stored);
-    if (!user.onboardingCompleted) {
-      navigate("/onboarding");
-    }
-  }, [navigate]);
-
-  const user = JSON.parse(localStorage.getItem("soninkara_user") || "{}");
-
-  if (!user.first_name) {
-    return null;
-  }
+  const me = useMe();
+  const firstName = me.data?.profile?.first_name ?? "cher membre";
 
   return (
-    <div className="min-h-screen bg-cream-50 flex items-center justify-center">
-      <WelcomeScreen
-        firstName={user.first_name}
-        onContinue={() => navigate("/")}
-      />
-    </div>
+    <WelcomeScreen
+      firstName={firstName}
+      onContinue={() => navigate("/", { replace: true })}
+    />
   );
-};
+}
 
-export default Welcome;
+export default function Welcome() {
+  return (
+    <RequireAuth>
+      <WelcomeContent />
+    </RequireAuth>
+  );
+}

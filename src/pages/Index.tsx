@@ -1,134 +1,97 @@
-import { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Heart, MessageCircle, Sparkles } from "lucide-react";
+import { RequireAuth } from "@/components/RequireAuth";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { ProfileGrid } from "@/components/profiles/ProfileGrid";
 import { ProfileDetailModal } from "@/components/profiles/ProfileDetailModal";
-import { ChatInterface } from "@/components/chat/ChatInterface";
-import { WelcomeScreen } from "@/components/onboarding/WelcomeScreen";
-import { usersApi } from "@/lib/api";
+import { useMe } from "@/hooks/use-me";
+import type { ProfileFilters, PublicProfile } from "@/lib/types";
 
-const Index = () => {
-  const location = useLocation();
+function Dashboard() {
   const navigate = useNavigate();
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  const [selectedProfile, setSelectedProfile] = useState<any>(null);
-  const [showWelcome, setShowWelcome] = useState(false);
-  const [showChat, setShowChat] = useState(false);
-  const [chatPartner, setChatPartner] = useState<{ id: string; name: string } | null>(null);
+  const me = useMe();
+  const profile = me.data?.profile;
 
-  useEffect(() => {
-    const checkOnboarding = async () => {
-      const stored = localStorage.getItem("soninkara_user");
-      if (stored) {
-        const user = JSON.parse(stored);
-        setCurrentUser(user);
-        if (user.onboardingCompleted && !showWelcome) {
-          setShowWelcome(true);
-        }
-      } else {
-        navigate("/onboarding");
-      }
-    };
-    checkOnboarding();
-  }, [navigate, showWelcome]);
-
-  const handleWelcomeContinue = () => {
-    setShowWelcome(false);
-  };
-
-  const handleProfileClick = (profile: any) => {
-    setSelectedProfile(profile);
-  };
-
-  const handleMessageClick = () => {
-    if (selectedProfile) {
-      setChatPartner({ id: selectedProfile.id, name: selectedProfile.first_name });
-      setShowChat(true);
-      setSelectedProfile(null);
-    }
-  };
+  const [filters, setFilters] = useState<ProfileFilters>({
+    gender: profile?.gender === "Femme" ? "Homme" : profile?.gender ? "Femme" : "",
+  });
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
 
   return (
-    <div className="min-h-screen bg-cream-50 text-indigo-900">
-      {currentUser && (
-        <Navbar currentUser={currentUser} onLogout={() => {
-          localStorage.removeItem("soninkara_user");
-          navigate("/onboarding");
-        }} />
-      )}
+    <div className="flex min-h-screen flex-col bg-cream-50">
+      <Navbar />
 
-      {showWelcome && currentUser && (
-        <WelcomeScreen
-          firstName={currentUser.first_name}
-          onContinue={handleWelcomeContinue}
-        />
-      )}
+      <main className="flex-1">
+        <section className="relative overflow-hidden border-b border-brand-900/10 bg-brand-900 text-cream-50">
+          <div className="pointer-events-none absolute inset-0 pattern-soninke-dark" />
+          <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-gold-500/20 blur-3xl" />
+          <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+              <div className="animate-fade-up">
+                <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.28em] text-gold-300">
+                  <Heart className="h-3.5 w-3.5" /> Ha Bismillah{profile?.first_name ? `, ${profile.first_name}` : ""}
+                </p>
+                <h1 className="mt-2 max-w-xl font-display text-3xl font-bold leading-tight sm:text-4xl">
+                  Découvrez les profils de la communauté soninké
+                </h1>
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-brand-100/85 sm:text-base">
+                  Trouvez votre moitié selon les valeurs de la Sunna et du
+                  Farata — partout dans la diaspora, du Sénégal aux États-Unis.
+                </p>
+              </div>
 
-      {!showWelcome && currentUser && (
-        <div className="pt-20 pb-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 mb-8">
-            <div>
-              <h1 className="font-playfair text-3xl font-bold mb-2">
-                Découvrez les profils
-              </h1>
-              <p className="text-indigo-600">
-                Trouvez votre moitié selon les valeurs de la Sunna et du Farata
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={() => navigate("/profile")}
-                className="px-4 py-2 bg-white text-indigo-900 border border-indigo-200 rounded-xl text-sm font-medium hover:bg-indigo-50 transition-colors"
-              >
-                Mon Profil
-              </button>
+              <div className="flex gap-3 animate-fade-up animation-delay-200">
+                <button
+                  type="button"
+                  onClick={() => navigate("/messages")}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-cream-50/25 bg-cream-50/10 px-4 py-3 text-sm font-semibold text-cream-50 backdrop-blur transition-colors hover:bg-cream-50/20"
+                >
+                  <MessageCircle className="h-4 w-4 text-gold-400" />
+                  Ma messagerie
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/profile")}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-gold-500 to-gold-600 px-4 py-3 text-sm font-bold text-brand-950 shadow-gold transition-transform hover:-translate-y-0.5"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Mon profil
+                </button>
+              </div>
             </div>
           </div>
+        </section>
 
-          <FilterBar
-            onFiltersChange={() => {}}
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+          <FilterBar filters={filters} onChange={setFilters} />
+          <ProfileGrid
+            filters={filters}
+            onSelect={(member) => setSelectedProfileId(member.id)}
           />
-
-          <ProfileGrid currentUserId={currentUser.id} />
         </div>
-      )}
+      </main>
 
-      {selectedProfile && currentUser && (
-        <ProfileDetailModal
-          profile={selectedProfile}
-          currentUserId={currentUser.id}
-          onMessageClick={handleMessageClick}
-        />
-      )}
-
-      {showChat && chatPartner && (
-        <div className="fixed inset-0 z-50 bg-white/90 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl h-[90vh] flex flex-col border border-indigo-100">
-            <div className="p-4 border-b border-indigo-50 flex justify-between items-center bg-indigo-50">
-              <button
-                onClick={() => setShowChat(false)}
-                className="flex items-center gap-2 text-indigo-600 hover:text-indigo-900 font-medium"
-              >
-                ← Retour aux profils
-              </button>
-              <h2 className="font-playfair text-lg font-bold text-indigo-900">
-                Discussion avec {chatPartner.name}
-              </h2>
-            </div>
-            <ChatInterface
-              currentUserId={currentUser.id}
-              partnerUserId={chatPartner.id}
-              partnerName={chatPartner.name}
-            />
-          </div>
-        </div>
-      )}
+      <ProfileDetailModal
+        profileId={selectedProfileId}
+        onClose={() => setSelectedProfileId(null)}
+        onMessage={(member: PublicProfile) => {
+          setSelectedProfileId(null);
+          navigate(`/messages?with=${member.id}`);
+        }}
+      />
 
       <Footer />
     </div>
   );
-};
+}
 
-export default Index;
+export default function Index() {
+  return (
+    <RequireAuth>
+      <Dashboard />
+    </RequireAuth>
+  );
+}

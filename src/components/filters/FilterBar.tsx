@@ -1,23 +1,14 @@
 import { useState } from "react";
-import { Search, Filter, X, User, Calendar, MapPin } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Filter, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Select, SelectItem } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Separator } from "@/components/ui/separator";
-
-const GENDER_OPTIONS = [
-  { value: "", label: "Tous" },
-  { value: "Homme", label: "Homme" },
-  { value: "Femme", label: "Femme" },
-];
-
-const MARITAL_STATUS_OPTIONS = [
-  { value: "", label: "Tous" },
-  { value: "Célibataire", label: "Célibataire" },
-  { value: "Divorcé", label: "Divorcé(e)" },
-  { value: "Veuf", label: "Veuf(ve)" },
-];
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { ProfileFilters } from "@/lib/types";
 
 const COUNTRIES = [
   "Sénégal",
@@ -29,183 +20,203 @@ const COUNTRIES = [
   "Belgique",
   "Espagne",
   "Italie",
-  "Autre",
 ];
 
+const MARITAL_STATUS = ["Célibataire", "Divorcé(e)", "Veuf(ve)"];
+
 type FilterBarProps = {
-  onFiltersChange: (filters: {
-    gender: string;
-    minAge: string;
-    maxAge: string;
-    country: string;
-    city: string;
-    originVillage: string;
-    maritalStatus: string;
-  }) => void;
+  filters: ProfileFilters;
+  onChange: (filters: ProfileFilters) => void;
 };
 
-export const FilterBar: React.FC<FilterBarProps> = ({ onFiltersChange }) => {
+export function FilterBar({ filters, onChange }: FilterBarProps) {
   const [open, setOpen] = useState(false);
-  const [filters, setFilters] = useState({
-    gender: "",
-    minAge: "",
-    maxAge: "",
-    country: "",
-    city: "",
-    originVillage: "",
-    maritalStatus: "",
-  });
 
-  const hasActiveFilters = Object.values(filters).some((v) => v !== "");
-
-  const handleChange = (key: string, value: string) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-    onFiltersChange({
-      ...filters,
-      [key]: value,
-    });
+  const set = (key: keyof ProfileFilters, value: string) => {
+    onChange({ ...filters, [key]: value });
   };
 
+  const activeCount = Object.values(filters).filter(
+    (value) => value !== undefined && String(value).trim() !== "",
+  ).length;
+
+  const reset = () => onChange({});
+
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center gap-4 mb-6">
-      <div className="flex-1">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-400 w-4 h-4" />
+    <section className="rounded-3xl border border-brand-900/10 bg-white p-4 shadow-soft sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-400" />
           <Input
-            placeholder="Rechercher un profil..."
-            className="pl-10"
-            onChange={(e) => handleChange("city", e.target.value)}
+            value={filters.q ?? ""}
+            onChange={(e) => set("q", e.target.value)}
+            placeholder="Rechercher par prénom ou nom..."
+            aria-label="Rechercher un profil"
+            className="h-12 rounded-xl border-brand-900/10 bg-cream-50/70 pl-10"
           />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex h-12 items-center justify-center gap-2 rounded-xl border border-brand-900/15 bg-cream-50/70 px-4 text-sm font-semibold text-brand-900 transition-colors hover:border-gold-400 lg:hidden"
+        >
+          <SlidersHorizontal className="h-4 w-4 text-gold-600" />
+          Filtres
+          {activeCount > 0 && (
+            <span className="rounded-full bg-gold-500 px-2 py-0.5 text-[11px] font-bold text-brand-950">
+              {activeCount}
+            </span>
+          )}
+        </button>
+
+        {activeCount > 0 && (
+          <button
+            type="button"
+            onClick={reset}
+            className="hidden h-12 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 lg:flex"
+          >
+            <RotateCcw className="h-4 w-4" /> Réinitialiser
+          </button>
+        )}
+      </div>
+
+      <div
+        className={`${open ? "grid" : "hidden lg:grid"} mt-4 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`}
+      >
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+            Genre
+          </label>
+          <Select
+            value={filters.gender || "all"}
+            onValueChange={(v) => set("gender", v === "all" ? "" : v)}
+          >
+            <SelectTrigger className="h-11 rounded-xl border-brand-900/10 bg-cream-50/70">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tous</SelectItem>
+              <SelectItem value="Femme">Femmes</SelectItem>
+              <SelectItem value="Homme">Hommes</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+              Âge min
+            </label>
+            <Input
+              type="number"
+              min={18}
+              max={99}
+              value={filters.minAge ?? ""}
+              onChange={(e) => set("minAge", e.target.value)}
+              placeholder="18"
+              className="h-11 rounded-xl border-brand-900/10 bg-cream-50/70"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+              Âge max
+            </label>
+            <Input
+              type="number"
+              min={18}
+              max={99}
+              value={filters.maxAge ?? ""}
+              onChange={(e) => set("maxAge", e.target.value)}
+              placeholder="99"
+              className="h-11 rounded-xl border-brand-900/10 bg-cream-50/70"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+            Pays
+          </label>
+          <Select
+            value={filters.country || "all"}
+            onValueChange={(v) => set("country", v === "all" ? "" : v)}
+          >
+            <SelectTrigger className="h-11 rounded-xl border-brand-900/10 bg-cream-50/70">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tous les pays</SelectItem>
+              {COUNTRIES.map((country) => (
+                <SelectItem key={country} value={country}>
+                  {country}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+            Ville
+          </label>
+          <Input
+            value={filters.city ?? ""}
+            onChange={(e) => set("city", e.target.value)}
+            placeholder="Dakar, Paris..."
+            className="h-11 rounded-xl border-brand-900/10 bg-cream-50/70"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+            Village / région d&apos;origine
+          </label>
+          <Input
+            value={filters.originVillage ?? ""}
+            onChange={(e) => set("originVillage", e.target.value)}
+            placeholder="Kayes, Bakel, Ballou..."
+            className="h-11 rounded-xl border-brand-900/10 bg-cream-50/70"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+            Situation matrimoniale
+          </label>
+          <Select
+            value={filters.maritalStatus || "all"}
+            onValueChange={(v) => set("maritalStatus", v === "all" ? "" : v)}
+          >
+            <SelectTrigger className="h-11 rounded-xl border-brand-900/10 bg-cream-50/70">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Toutes</SelectItem>
+              {MARITAL_STATUS.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {status}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-end lg:hidden">
+          <button
+            type="button"
+            onClick={reset}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-brand-900/15 text-sm font-semibold text-brand-900"
+          >
+            <RotateCcw className="h-4 w-4" /> Réinitialiser
+          </button>
         </div>
       </div>
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger asChild>
-          <Button variant="outline" className="w-full lg:w-auto">
-            <Filter className="w-4 h-4 mr-2" />
-            Filtres
-            {hasActiveFilters && (
-              <span className="ml-2 bg-gold-100 text-gold-700 text-xs px-2 py-0.5 rounded">
-                {Object.values(filters).filter((v) => v !== "").length}
-              </span>
-            )}
-          </Button>
-        </SheetTrigger>
-        <SheetContent className="sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>Filtres de recherche</SheetTitle>
-          </SheetHeader>
-          <div className="space-y-4 p-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-indigo-900">Genre</label>
-              <Select
-                value={filters.gender}
-                onValueChange={(v) => handleChange("gender", v)}
-              >
-                {GENDER_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </SelectItem>
-                                  ))}
-                                </Select>
-                              </div>
-                  
-                              <div className="space-y-2">
-                                <label className="text-sm font-medium text-indigo-900">Tranche d'âge</label>
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  type="number"
-                  placeholder="Min"
-                  value={filters.minAge}
-                  onChange={(e) => handleChange("minAge", e.target.value)}
-                />
-                <Input
-                  type="number"
-                  placeholder="Max"
-                  value={filters.maxAge}
-                  onChange={(e) => handleChange("maxAge", e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-indigo-900">Pays</label>
-              <Select value={filters.country} onValueChange={(v) => handleChange("country", v)}>
-                {COUNTRIES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                                      {c}
-                                    </SelectItem>
-                ))}
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-indigo-900">Ville</label>
-              <Input
-                placeholder="Ex: Dakar, Paris..."
-                value={filters.city}
-                onChange={(e) => handleChange("city", e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-indigo-900">Village d'origine</label>
-              <Input
-                placeholder="Ex: Kayes, Bakel..."
-                value={filters.originVillage}
-                onChange={(e) => handleChange("originVillage", e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-indigo-900">Situation matrimoniale</label>
-              <Select
-                value={filters.maritalStatus}
-                onValueChange={(v) => handleChange("maritalStatus", v)}
-              >
-                {MARITAL_STATUS_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </SelectItem>
-                                  ))}
-                                </Select>
-                              </div>
-                  
-                              <Separator className="my-2" />
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setFilters({
-                    gender: "",
-                    minAge: "",
-                    maxAge: "",
-                    country: "",
-                    city: "",
-                    originVillage: "",
-                    maritalStatus: "",
-                  });
-                  onFiltersChange({
-                    gender: "",
-                    minAge: "",
-                    maxAge: "",
-                    country: "",
-                    city: "",
-                    originVillage: "",
-                    maritalStatus: "",
-                  });
-                }}
-                className="flex-1"
-              >
-                Réinitialiser
-              </Button>
-              <Button onClick={() => setOpen(false)} className="flex-1">
-                Appliquer
-              </Button>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
-    </div>
+      <div className="mt-4 hidden items-center gap-2 text-xs text-ink-light lg:flex">
+        <Filter className="h-3.5 w-3.5 text-gold-600" />
+        Les résultats se mettent à jour automatiquement selon vos critères.
+      </div>
+    </section>
   );
-};
+}
