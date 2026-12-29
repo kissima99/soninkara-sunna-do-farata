@@ -69,15 +69,11 @@ const FRENCH_LOCALIZATION = {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
-  const baseURL =
-    typeof window !== "undefined" ? window.location.origin : "";
 
   return (
     <NeonAuthUIProvider
       authClient={authClient as never}
-      baseURL={baseURL}
       defaultTheme="light"
-      credentials={{ forgotPassword: true }}
       localization={FRENCH_LOCALIZATION}
       navigate={(href) => navigate(href)}
       replace={(href) => navigate(href, { replace: true })}

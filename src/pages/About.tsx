@@ -68,9 +68,8 @@ export default function About() {
             <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-brand-100/85 sm:text-base">
               SONINKARA SUNNA DO FARATA est dédiée à la communauté soninké du
               monde entier : Afrique de l&apos;Ouest, Europe, Amérique du Nord.
-              Elle permet aux hommes et aux femmes soninké de se rencontrer en
-              vue d&apos;un mariage béni, dans le respect de la Sunna et du
-              Farata.
+              Inspirée de la rigueur de farata.com, elle permet aux hommes et
+              aux femmes soninké de se rencontrer en vue d&apos;un mariage béni.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <Link
@@ -181,6 +180,10 @@ export default function About() {
                   <li>
                     • Partage du numéro uniquement lorsque les deux membres
                     sont d&apos;accord.
+                  </li>
+                  <li>
+                    • Aucune connexion Gmail ou réseau social obligatoire :
+                    uniquement email et mot de passe.
                   </li>
                 </ul>
               </div>

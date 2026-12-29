@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { AuthView } from "@neondatabase/auth/react";
 import { Logo } from "@/components/brand/Logo";
 import { Heart, ShieldCheck, Sparkles } from "lucide-react";
@@ -20,35 +19,8 @@ const TITLES: Record<string, { title: string; subtitle: string }> = {
   },
 };
 
-type ResetNotice = "success" | "invalid" | null;
-
 export default function AuthPage() {
   const { path = "sign-in" } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [resetNotice, setResetNotice] = useState<ResetNotice>(null);
-
-  // After a successful password reset, the reset form navigates back to the
-  // sign-in view with the (now useless) reset token still in the URL. Show a
-  // confirmation banner and clean the query string so the member can sign in
-  // again with their email and their new password.
-  useEffect(() => {
-    if (path !== "sign-in") {
-      setResetNotice(null);
-      return;
-    }
-
-    const token = searchParams.get("token");
-    const error = searchParams.get("error");
-    if (!token && !error) return;
-
-    setResetNotice(error === "INVALID_TOKEN" ? "invalid" : token ? "success" : null);
-
-    const next = new URLSearchParams(searchParams);
-    next.delete("token");
-    next.delete("error");
-    setSearchParams(next, { replace: true });
-  }, [path, searchParams, setSearchParams]);
-
   const copy = TITLES[path] ?? {
     title: "Espace membre",
     subtitle: "Accédez à votre espace SONINKARA SUNNA DO FARATA.",
@@ -101,49 +73,8 @@ export default function AuthPage() {
               <p className="mt-1 text-sm text-ink-light">{copy.subtitle}</p>
             </div>
 
-            {path === "sign-in" && resetNotice === "success" && (
-              <div
-                role="status"
-                data-testid="reset-success-banner"
-                className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
-              >
-                Mot de passe réinitialisé avec succès. Connectez-vous avec
-                votre email et votre nouveau mot de passe.
-              </div>
-            )}
-
-            {path === "sign-in" && resetNotice === "invalid" && (
-              <div
-                role="alert"
-                data-testid="reset-invalid-banner"
-                className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
-              >
-                Votre lien de réinitialisation a expiré ou n&apos;est pas
-                valide.{" "}
-                <Link
-                  to="/auth/forgot-password"
-                  className="font-semibold underline"
-                >
-                  Demander un nouveau lien
-                </Link>
-                .
-              </div>
-            )}
-
             <AuthView path={path} redirectTo="/" />
           </div>
-
-          {path === "reset-password" && (
-            <p className="mt-4 text-center text-sm text-ink-light">
-              Lien expiré ou invalide ?{" "}
-              <Link
-                to="/auth/forgot-password"
-                className="font-semibold text-gold-700 hover:underline"
-              >
-                Demander un nouveau lien
-              </Link>
-            </p>
-          )}
 
           <p className="mt-5 text-center text-sm text-ink-light">
             Nouveau membre ?{" "}
