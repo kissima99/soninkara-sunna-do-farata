@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   BadgeCheck,
-  Check,
   Eye,
   Lock,
   Mail,
@@ -15,6 +14,8 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { ProfileAvatar } from "@/components/profiles/ProfileAvatar";
+import { PhotoUploader } from "@/components/profiles/PhotoUploader";
+import { preparePhotoForUpload } from "@/lib/photo-upload";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,17 +49,6 @@ const RELIGIOUS_OPTIONS = [
   "Pratiquant modéré",
   "En apprentissage",
 ];
-const PHOTO_PRESETS = [
-  "https://randomuser.me/api/portraits/women/68.jpg",
-  "https://randomuser.me/api/portraits/women/44.jpg",
-  "https://randomuser.me/api/portraits/women/65.jpg",
-  "https://randomuser.me/api/portraits/women/90.jpg",
-  "https://randomuser.me/api/portraits/men/32.jpg",
-  "https://randomuser.me/api/portraits/men/45.jpg",
-  "https://randomuser.me/api/portraits/men/52.jpg",
-  "https://randomuser.me/api/portraits/men/11.jpg",
-];
-
 type FormState = {
   first_name: string;
   last_name: string;
@@ -84,6 +74,7 @@ function ProfileContent() {
   const profile = me.data?.profile;
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   useEffect(() => {
     if (profile && !form) {
@@ -114,6 +105,47 @@ function ProfileContent() {
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
+  };
+
+  const handlePhotoSelected = async (file: File) => {
+    setUploadingPhoto(true);
+    try {
+      const prepared = await preparePhotoForUpload(file);
+      const result = await api.uploadPhoto(prepared);
+      update("profile_photo_url", result.profile_photo_url);
+      queryClient.setQueryData(["me"], (old: typeof me.data) =>
+        old ? { ...old, profile: result.profile } : old,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["profiles"] });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      toast.success("Votre photo de profil a été mise à jour.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Téléversement impossible.",
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setUploadingPhoto(true);
+    try {
+      const result = await api.removePhoto();
+      update("profile_photo_url", "");
+      queryClient.setQueryData(["me"], (old: typeof me.data) =>
+        old ? { ...old, profile: result.profile } : old,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["profiles"] });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      toast.success("Votre photo de profil a été retirée.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Suppression impossible.",
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const handleSave = async (event: React.FormEvent) => {
@@ -403,53 +435,15 @@ function ProfileContent() {
               <h3 className="mb-4 font-display text-lg font-bold text-brand-900">
                 Photo & pudeur
               </h3>
-              <div className="flex flex-col gap-5 sm:flex-row">
-                <ProfileAvatar
-                  firstName={form.first_name || "S"}
-                  lastName={form.last_name}
-                  photoUrl={form.profile_photo_url || null}
-                  blurred={photoProtected}
-                  className="h-24 w-24 shrink-0 rounded-2xl border-2 border-gold-200"
-                />
-                <div className="flex-1 space-y-3">
-                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
-                    {PHOTO_PRESETS.map((url) => {
-                      const active = form.profile_photo_url === url;
-                      return (
-                        <button
-                          key={url}
-                          type="button"
-                          onClick={() => update("profile_photo_url", url)}
-                          aria-label="Choisir cette photo"
-                          className={`relative aspect-square overflow-hidden rounded-full border-2 transition-all ${
-                            active
-                              ? "border-gold-500 ring-2 ring-gold-300"
-                              : "border-transparent opacity-80 hover:opacity-100"
-                          }`}
-                        >
-                          <img
-                            src={url}
-                            alt=""
-                            className="h-full w-full object-cover"
-                            loading="lazy"
-                          />
-                          {active && (
-                            <span className="absolute inset-0 flex items-center justify-center bg-brand-900/45 text-cream-50">
-                              <Check className="h-4 w-4" />
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <Input
-                    value={form.profile_photo_url}
-                    onChange={(e) => update("profile_photo_url", e.target.value)}
-                    placeholder="Ou collez le lien d'une photo (https://...)"
-                    className="h-11 rounded-xl border-brand-900/10 bg-cream-50/60"
-                  />
-                </div>
-              </div>
+              <PhotoUploader
+                firstName={form.first_name || "S"}
+                lastName={form.last_name}
+                previewUrl={form.profile_photo_url || null}
+                blurred={photoProtected}
+                uploading={uploadingPhoto}
+                onPhotoSelected={handlePhotoSelected}
+                onRemove={handleRemovePhoto}
+              />
 
               <div className="mt-5 space-y-3 rounded-2xl border border-brand-900/10 bg-cream-50 p-4">
                 <div className="flex items-start justify-between gap-4">
@@ -511,7 +505,7 @@ function ProfileContent() {
             <div className="flex justify-end">
               <Button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploadingPhoto}
                 className="rounded-xl bg-brand-900 px-6 py-5 text-sm font-bold text-cream-50 shadow-soft hover:bg-brand-800"
               >
                 <Save className="mr-2 h-4 w-4 text-gold-400" />

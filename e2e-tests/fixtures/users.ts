@@ -41,6 +41,12 @@ export async function createAccount(
   ).toBeVisible({ timeout: 15000 });
 }
 
+export type PhotoFixture = {
+  name: string;
+  mimeType: string;
+  buffer: Buffer;
+};
+
 /**
  * Completes the remaining profile steps (identity → photo) and lands on the
  * personalized "Ha Bismillah" welcome screen.
@@ -48,6 +54,10 @@ export async function createAccount(
 export async function completeProfileSteps(
   page: Page,
   seed: ProfileSeed,
+  options: {
+    photo?: PhotoFixture;
+    onPhotoStep?: (page: Page) => Promise<void>;
+  } = {},
 ): Promise<void> {
   // Identity
   await page.getByLabel("Prénom").fill(seed.firstName);
@@ -83,6 +93,15 @@ export async function completeProfileSteps(
   await page.getByRole("button", { name: "Suivant" }).click();
 
   // Photo & pudeur (optional) → finish
+  if (options.onPhotoStep) {
+    await options.onPhotoStep(page);
+  }
+  if (options.photo) {
+    await page.getByTestId("photo-upload-input").setInputFiles(options.photo);
+    await expect(
+      page.getByRole("img", { name: `Photo de ${seed.firstName}` }).first(),
+    ).toBeVisible();
+  }
   await page.getByRole("button", { name: "Terminer" }).click();
 
   await expect(

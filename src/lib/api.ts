@@ -11,6 +11,18 @@ import type {
 
 const API_BASE = "/api";
 
+async function readError(response: Response): Promise<Error> {
+  let message = `Erreur ${response.status}`;
+  try {
+    const data = await response.json();
+    if (data?.statusMessage) message = data.statusMessage;
+    else if (data?.message) message = data.message;
+  } catch {
+    // keep fallback message
+  }
+  return new Error(message);
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
@@ -22,15 +34,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   });
 
   if (!response.ok) {
-    let message = `Erreur ${response.status}`;
-    try {
-      const data = await response.json();
-      if (data?.statusMessage) message = data.statusMessage;
-      else if (data?.message) message = data.message;
-    } catch {
-      // keep fallback message
-    }
-    throw new Error(message);
+    throw await readError(response);
   }
 
   return response.json() as Promise<T>;
@@ -48,6 +52,25 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  uploadPhoto: async (file: File) => {
+    const response = await fetch(`${API_BASE}/profile/photo`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    if (!response.ok) {
+      throw await readError(response);
+    }
+    return (await response.json()) as {
+      profile: MyProfile;
+      profile_photo_url: string;
+    };
+  },
+
+  removePhoto: () =>
+    request<{ profile: MyProfile }>("/profile/photo", { method: "DELETE" }),
 
   listProfiles: (filters: ProfileFilters = {}) => {
     const params = new URLSearchParams();

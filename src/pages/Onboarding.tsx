@@ -32,7 +32,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ProfileAvatar } from "@/components/profiles/ProfileAvatar";
+import { PhotoUploader } from "@/components/profiles/PhotoUploader";
+import { preparePhotoForUpload } from "@/lib/photo-upload";
 import { Logo } from "@/components/brand/Logo";
 import { FullScreenLoader } from "@/components/FullScreenLoader";
 
@@ -73,17 +74,6 @@ const RELIGIOUS_OPTIONS = [
   "En apprentissage",
 ];
 
-const PHOTO_PRESETS = [
-  "https://randomuser.me/api/portraits/women/68.jpg",
-  "https://randomuser.me/api/portraits/women/44.jpg",
-  "https://randomuser.me/api/portraits/women/65.jpg",
-  "https://randomuser.me/api/portraits/women/90.jpg",
-  "https://randomuser.me/api/portraits/men/32.jpg",
-  "https://randomuser.me/api/portraits/men/45.jpg",
-  "https://randomuser.me/api/portraits/men/52.jpg",
-  "https://randomuser.me/api/portraits/men/11.jpg",
-];
-
 type FormState = {
   email: string;
   password: string;
@@ -101,7 +91,6 @@ type FormState = {
   profession: string;
   religiousPractice: string;
   bio: string;
-  photoUrl: string;
   photoBlurred: boolean;
   photoVisibleOnRequest: boolean;
 };
@@ -123,7 +112,6 @@ const initialForm: FormState = {
   profession: "",
   religiousPractice: "Pratiquant régulier",
   bio: "",
-  photoUrl: "",
   photoBlurred: false,
   photoVisibleOnRequest: false,
 };
@@ -191,6 +179,16 @@ export default function Onboarding() {
   const [currentStepId, setCurrentStepId] = useState<StepId>("account");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(photoPreviewUrl);
+      }
+    };
+  }, [photoPreviewUrl]);
 
   const hasSession = Boolean(session.data?.user);
   const alreadyDone = Boolean(me.data?.profile?.onboarding_completed);
@@ -229,6 +227,18 @@ export default function Onboarding() {
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setError(null);
+  };
+
+  const handlePhotoSelected = async (file: File) => {
+    const prepared = await preparePhotoForUpload(file);
+    setPhotoFile(prepared);
+    setPhotoPreviewUrl(URL.createObjectURL(prepared));
+    setError(null);
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreviewUrl("");
   };
 
   const goTo = (index: number) => {
@@ -284,12 +294,15 @@ export default function Onboarding() {
       profession: form.profession.trim(),
       religious_practice: form.religiousPractice,
       bio: form.bio.trim() || null,
-      profile_photo_url: form.photoUrl || null,
+      profile_photo_url: null,
       photo_blurred: form.photoBlurred,
       photo_visible_on_request: form.photoVisibleOnRequest,
     };
 
     await api.saveProfile(payload);
+    if (photoFile) {
+      await api.uploadPhoto(photoFile);
+    }
     await queryClient.invalidateQueries({ queryKey: ["me"] });
     navigate("/welcome", { replace: true });
   };
@@ -690,62 +703,15 @@ export default function Onboarding() {
 
               {currentStep.id === "photo" && (
                 <div className="space-y-6">
-                  <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-                    <ProfileAvatar
-                      firstName={form.firstName || "S"}
-                      lastName={form.lastName}
-                      photoUrl={form.photoUrl || null}
-                      blurred={form.photoBlurred}
-                      className="h-28 w-28 shrink-0 rounded-full border-4 border-gold-200 shadow-soft"
-                    />
-                    <div className="flex-1 space-y-3">
-                      <div>
-                        <Label className="text-brand-900">
-                          Choisissez une photo de profil
-                        </Label>
-                        <p className="mt-1 text-xs text-ink-light">
-                          La photo est optionnelle. Vous pourrez la modifier à
-                          tout moment depuis Mon Profil.
-                        </p>
-                      </div>
-                      <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
-                        {PHOTO_PRESETS.map((url) => {
-                          const active = form.photoUrl === url;
-                          return (
-                            <button
-                              key={url}
-                              type="button"
-                              onClick={() => update("photoUrl", url)}
-                              aria-label="Choisir cette photo"
-                              className={`relative aspect-square overflow-hidden rounded-full border-2 transition-all ${
-                                active
-                                  ? "border-gold-500 ring-2 ring-gold-300"
-                                  : "border-transparent opacity-80 hover:opacity-100"
-                              }`}
-                            >
-                              <img
-                                src={url}
-                                alt=""
-                                className="h-full w-full object-cover"
-                                loading="lazy"
-                              />
-                              {active && (
-                                <span className="absolute inset-0 flex items-center justify-center bg-brand-900/45 text-cream-50">
-                                  <Check className="h-4 w-4" />
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <Input
-                        value={form.photoUrl}
-                        onChange={(e) => update("photoUrl", e.target.value)}
-                        placeholder="Ou collez le lien d'une photo (https://...)"
-                        className="h-11 rounded-xl border-brand-900/15 bg-cream-50/60"
-                      />
-                    </div>
-                  </div>
+                  <PhotoUploader
+                    firstName={form.firstName || "S"}
+                    lastName={form.lastName}
+                    previewUrl={photoPreviewUrl || null}
+                    blurred={form.photoBlurred}
+                    uploading={submitting}
+                    onPhotoSelected={handlePhotoSelected}
+                    onRemove={handleRemovePhoto}
+                  />
 
                   <div className="space-y-3 rounded-2xl border border-brand-900/10 bg-cream-50 p-4">
                     <div className="flex items-start justify-between gap-4">
