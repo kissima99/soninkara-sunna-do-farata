@@ -249,10 +249,11 @@ export default function Onboarding() {
     }
   };
 
-  const createAccount = async () => {
+  const createAccount = async (): Promise<boolean> => {
     const signUp = (authClient as unknown as {
       signUp: {
         email: (input: { email: string; password: string; name: string }) => Promise<{
+          data?: { user?: { emailVerified?: boolean } } | null;
           error?: { message?: string } | null;
         }>;
       };
@@ -274,8 +275,18 @@ export default function Onboarding() {
       throw new Error(message || "Impossible de créer votre compte pour le moment.");
     }
 
+    // La vérification d'email est activée : on emmène immédiatement le membre
+    // sur la page du code de vérification (obligatoire pour se reconnecter).
+    if (result?.data?.user && result.data.user.emailVerified === false) {
+      navigate(
+        `/auth/verify-email?email=${encodeURIComponent(form.email.trim())}&next=${encodeURIComponent("/onboarding")}`,
+      );
+      return false;
+    }
+
     await queryClient.invalidateQueries({ queryKey: ["me"] });
     setCurrentStepId("identity");
+    return true;
   };
 
   const submitProfile = async () => {
@@ -333,8 +344,10 @@ export default function Onboarding() {
     setError(null);
     try {
       if (currentStep.id === "account") {
-        await createAccount();
-        toast.success("Compte créé. Complétons votre profil.");
+        const continued = await createAccount();
+        if (continued) {
+          toast.success("Compte créé. Complétons votre profil.");
+        }
         return;
       }
 

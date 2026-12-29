@@ -90,6 +90,18 @@ export default function AuthPage() {
             <AuthView path={path} redirectTo="/" />
           </div>
 
+          {path === "sign-in" && (
+            <p className="mt-4 text-center text-sm text-ink-light">
+              Votre email n&apos;est pas encore vérifié ?{" "}
+              <Link
+                to="/auth/verify-email"
+                className="font-semibold text-gold-700 hover:underline"
+              >
+                Recevoir le code de vérification
+              </Link>
+            </p>
+          )}
+
           {path === "reset-password" && (
             <p className="mt-4 text-center text-sm text-ink-light">
               Lien expiré ?{" "}

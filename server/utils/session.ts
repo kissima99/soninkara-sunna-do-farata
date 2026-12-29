@@ -27,44 +27,52 @@ export function normalizeAuthCookieHeader(
   cookieHeader: string,
   isHttp: boolean,
 ): string {
-  const parts = cookieHeader
+  const parsed = cookieHeader
     .split(";")
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((part) => {
+      const separator = part.indexOf("=");
+      const name = (separator === -1 ? part : part.slice(0, separator)).trim();
+      const value = separator === -1 ? "" : part.slice(separator + 1);
+      return { name, value };
+    });
 
-  const normalized: string[] = [];
-  const seenPreviewCookieNames = new Set<string>();
-
-  for (const part of parts) {
-    const separator = part.indexOf("=");
-    const name = (separator === -1 ? part : part.slice(0, separator)).trim();
-    const value = separator === -1 ? "" : part.slice(separator + 1);
-    const isPreviewCookie =
-      name.startsWith("__Secure_") || name.startsWith("__Host_");
-    const isSecureCookie =
-      name.startsWith("__Secure-") || name.startsWith("__Host-");
-
-    if (isHttp) {
-      if (isSecureCookie) {
-        continue;
-      }
-      if (isPreviewCookie) {
-        const restoredName = restoreUpstreamCookieName(name);
-        if (seenPreviewCookieNames.has(restoredName)) {
-          continue;
-        }
-        seenPreviewCookieNames.add(restoredName);
-        normalized.push(`${restoredName}=${value}`);
-        continue;
-      }
-    } else if (isPreviewCookie) {
-      continue;
-    }
-
-    normalized.push(`${name}=${value}`);
+  if (!isHttp) {
+    // Aperçu en HTTPS : les cookies réécrits pour l'aperçu local ne sont pas valides.
+    return parsed
+      .filter(
+        ({ name }) =>
+          !name.startsWith("__Secure_") && !name.startsWith("__Host_"),
+      )
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
   }
 
-  return normalized.join("; ");
+  // Aperçu en HTTP (localhost) : Chrome accepte les cookies « Secure » sur
+  // http://localhost et les renvoie avec leur nom d'origine (__Secure-…).
+  // Il faut donc accepter les deux variantes, en préférant celle réécrite par
+  // l'aperçu (__Secure_…) quand les deux existent pour un même cookie.
+  const result: string[] = [];
+  const seenNames = new Set<string>();
+
+  const add = (name: string, value: string) => {
+    if (seenNames.has(name)) return;
+    seenNames.add(name);
+    result.push(`${name}=${value}`);
+  };
+
+  for (const { name, value } of parsed) {
+    if (name.startsWith("__Secure_") || name.startsWith("__Host_")) {
+      add(restoreUpstreamCookieName(name), value);
+    }
+  }
+  for (const { name, value } of parsed) {
+    if (name.startsWith("__Secure_") || name.startsWith("__Host_")) continue;
+    add(name, value);
+  }
+
+  return result.join("; ");
 }
 
 async function fetchSession(

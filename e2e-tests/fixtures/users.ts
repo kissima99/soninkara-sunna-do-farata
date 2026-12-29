@@ -35,10 +35,25 @@ export async function createAccount(
   await page.getByLabel("Confirmer le mot de passe").fill(password);
   await page.getByRole("button", { name: "Créer mon compte" }).click();
 
-  // Once the account exists, the wizard continues with the identity step.
-  await expect(
-    page.getByRole("heading", { name: "Votre identité" }),
-  ).toBeVisible({ timeout: 15000 });
+  // La vérification d'email (code OTP) est proposée juste après l'inscription.
+  // Les tests n'ont pas accès à la boîte email : on passe par « Vérifier plus tard ».
+  const identityHeading = page.getByRole("heading", { name: "Votre identité" });
+  const verifyLater = page.getByRole("link", {
+    name: "Vérifier plus tard — continuer",
+  });
+  const firstOutcome = page.getByRole("heading", {
+    name: "Vérifiez votre adresse email",
+  });
+
+  await expect(identityHeading.or(firstOutcome)).toBeVisible({
+    timeout: 15000,
+  });
+  if (await firstOutcome.isVisible()) {
+    await verifyLater.click();
+  }
+
+  // Une fois le compte créé, l'assistant continue avec l'étape identité.
+  await expect(identityHeading).toBeVisible({ timeout: 15000 });
 }
 
 export type PhotoFixture = {
