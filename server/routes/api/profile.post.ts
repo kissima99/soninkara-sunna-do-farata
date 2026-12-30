@@ -62,7 +62,10 @@ export default defineHandler(async (event) => {
           : String(error),
       protocol: url.protocol,
       host: url.host,
-      cookie: (getRequestHeader(event, "cookie") ?? "").slice(0, 800),
+      cookieNames: (getRequestHeader(event, "cookie") ?? "")
+        .split(";")
+        .map((part) => part.split("=")[0].trim())
+        .filter(Boolean),
     });
     throw error;
   }

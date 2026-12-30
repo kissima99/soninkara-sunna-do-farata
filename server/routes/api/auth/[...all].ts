@@ -1,8 +1,12 @@
 import { defineHandler } from "nitro";
-import { getRequestHeaders, getRequestURL, readRawBody } from "nitro/h3";
+import {
+  createError,
+  getRequestHeaders,
+  getRequestURL,
+  readRawBody,
+} from "nitro/h3";
 import { normalizeAuthCookieHeader } from "../../../utils/session";
-
-const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL ?? "";
+import { logDiag } from "../../../utils/diag";
 
 const FORWARDED_REQUEST_HEADERS = new Set([
   "accept",
@@ -23,7 +27,17 @@ export default defineHandler(async (event) => {
   const upstreamPath = pathname.startsWith("/api/auth")
     ? pathname.slice("/api/auth".length) || "/"
     : pathname;
-  const upstreamUrl = `${NEON_AUTH_BASE_URL}${upstreamPath}${url.search}`;
+
+  const baseUrl = (process.env.NEON_AUTH_BASE_URL ?? "").replace(/\/+$/, "");
+  if (!baseUrl) {
+    logDiag("auth-proxy.missing-env", { pathname });
+    throw createError({
+      statusCode: 503,
+      statusMessage:
+        "Le service de connexion n'est pas configuré (variable NEON_AUTH_BASE_URL manquante).",
+    });
+  }
+  const upstreamUrl = `${baseUrl}${upstreamPath}${url.search}`;
 
   const forwardedHeaders = new Headers();
   const incomingHeaders = getRequestHeaders(event);

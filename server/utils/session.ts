@@ -1,7 +1,6 @@
 import { createError } from "nitro/h3";
 import { logDiag } from "./diag";
 
-const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL ?? "";
 const AUTH_TIMEOUT_MS = 8_000;
 
 export type Session = {
@@ -12,6 +11,26 @@ export type Session = {
     emailVerified: boolean;
   };
 } | null;
+
+function getAuthBaseUrl(): string {
+  return (process.env.NEON_AUTH_BASE_URL ?? "").replace(/\/+$/, "");
+}
+
+function describeError(error: unknown) {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      cause:
+        error.cause instanceof Error
+          ? `${error.cause.name}: ${error.cause.message}`
+          : error.cause
+            ? String(error.cause)
+            : undefined,
+    };
+  }
+  return { value: String(error) };
+}
 
 function restoreUpstreamCookieName(name: string): string {
   if (name.startsWith("__Secure_")) {
@@ -76,10 +95,11 @@ export function normalizeAuthCookieHeader(
 }
 
 async function fetchSession(
+  baseUrl: string,
   cookie: string,
 ): Promise<{ res: Response | null; error: unknown }> {
   try {
-    const res = await fetch(`${NEON_AUTH_BASE_URL}/get-session`, {
+    const res = await fetch(`${baseUrl}/get-session`, {
       headers: { cookie },
       signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
     });
@@ -98,14 +118,27 @@ export async function getSessionFromCookie(
   const cookie = normalizeAuthCookieHeader(cookieHeader, isHttp);
   if (!cookie) return null;
 
+  const baseUrl = getAuthBaseUrl();
+  if (!baseUrl) {
+    logDiag("session.missing-env", {
+      hasAuthBaseUrl: false,
+      hasDatabaseUrl: Boolean(process.env.DATABASE_URL),
+    });
+    throw createError({
+      statusCode: 503,
+      statusMessage:
+        "Le service de connexion n'est pas configuré (variable NEON_AUTH_BASE_URL manquante).",
+    });
+  }
+
   // Une coupure réseau ponctuelle vers Neon Auth ne doit pas produire d'erreur 500 :
   // on retente une fois, puis on renvoie une erreur 503 explicite si le service reste injoignable.
-  let attempt = await fetchSession(cookie);
-  if (!attempt.res) attempt = await fetchSession(cookie);
+  let attempt = await fetchSession(baseUrl, cookie);
+  if (!attempt.res) attempt = await fetchSession(baseUrl, cookie);
   if (!attempt.res) {
     logDiag("session.fetch-failed", {
-      error: attempt.error,
-      cookie: cookie.slice(0, 600),
+      error: describeError(attempt.error),
+      baseUrlHost: baseUrl.replace(/^https?:\/\//, "").split("/")[0],
     });
     throw createError({
       statusCode: 503,
@@ -119,7 +152,6 @@ export async function getSessionFromCookie(
     logDiag("session.upstream-error", {
       status: attempt.res.status,
       body: body.slice(0, 500),
-      cookie: cookie.slice(0, 600),
     });
     return null;
   }
@@ -130,13 +162,12 @@ export async function getSessionFromCookie(
     if (!session?.user) {
       logDiag("session.empty", {
         body: text.slice(0, 500),
-        cookie: cookie.slice(0, 600),
       });
     }
     return session?.user ? session : null;
   } catch (error) {
     logDiag("session.parse-error", {
-      error,
+      error: describeError(error),
       body: text.slice(0, 500),
     });
     return null;
