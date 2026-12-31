@@ -131,13 +131,14 @@ export async function completeProfileSteps(
 export async function signUpThroughOnboarding(
   page: Page,
   seed: ProfileSeed,
+  options: { photo?: PhotoFixture } = {},
 ): Promise<{ email: string; password: string }> {
   const email = uniqueEmail(seed.firstName);
   const password = TEST_PASSWORD;
 
   await page.goto("/onboarding");
   await createAccount(page, email, password);
-  await completeProfileSteps(page, seed);
+  await completeProfileSteps(page, seed, options);
 
   await page.getByRole("button", { name: "Découvrir les profils" }).click();
   await expect(
