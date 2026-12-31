@@ -39,6 +39,17 @@ function cleanOptional(value: unknown, max = 200): string | null {
   return text.length > 0 ? text : null;
 }
 
+// Seules les photos servies par l'application sont acceptées : on refuse toute
+// URL externe pour éviter les images de pistage ou les contenus tiers.
+const INTERNAL_PHOTO_RE =
+  /^\/api\/photos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\?v=\d+)?$/i;
+
+function cleanPhotoUrl(value: unknown): string | null {
+  const text = cleanOptional(value, 2000);
+  if (!text) return null;
+  return INTERNAL_PHOTO_RE.test(text) ? text : null;
+}
+
 export default defineHandler(async (event) => {
   try {
     return await saveProfile(event);
@@ -118,7 +129,7 @@ async function saveProfile(event: H3Event) {
   const whatsappNumber = cleanOptional(body.whatsapp_number, 40) ?? phone;
   const originVillage = cleanOptional(body.origin_village, 120);
   const bio = cleanOptional(body.bio, 2000);
-  const profilePhotoUrl = cleanOptional(body.profile_photo_url, 2000);
+  const profilePhotoUrl = cleanPhotoUrl(body.profile_photo_url);
   const photoBlurred = Boolean(body.photo_blurred);
   const photoVisibleOnRequest = Boolean(body.photo_visible_on_request);
 

@@ -1,10 +1,5 @@
 import { defineHandler } from "nitro";
-import {
-  createError,
-  getRequestHeader,
-  readRawBody,
-  type H3Event,
-} from "nitro/h3";
+import { createError, getRequestHeader, readRawBody, type H3Event } from "nitro/h3";
 import {
   mapProfile,
   requireProfile,
@@ -73,7 +68,6 @@ export default defineHandler(async (event) => {
                     : undefined,
             }
           : String(error),
-      cookie: (getRequestHeader(event, "cookie") ?? "").slice(0, 800),
     });
     throw error;
   }
