@@ -122,13 +122,10 @@ async function saveProfile(event: H3Event) {
   const photoBlurred = Boolean(body.photo_blurred);
   const photoVisibleOnRequest = Boolean(body.photo_visible_on_request);
 
-  // Un profil peut déjà exister avec le même email mais un ancien auth_user_id
-  // (compte Neon Auth recréé) : on le reprend au lieu de violer users_email_key.
   const [existing] = await sql`
     SELECT id
     FROM users
-    WHERE auth_user_id = ${session.user.id} OR email = ${session.user.email}
-    ORDER BY (auth_user_id = ${session.user.id}) DESC
+    WHERE auth_user_id = ${session.user.id}
     LIMIT 1
   `;
 
