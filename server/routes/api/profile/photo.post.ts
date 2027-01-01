@@ -6,7 +6,6 @@ import {
   type Profile,
 } from "../../../utils/currentUser";
 import { sql } from "../../../utils/db";
-import { logDiag } from "../../../utils/diag";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -53,22 +52,6 @@ export default defineHandler(async (event) => {
     return await uploadPhoto(event);
   } catch (error) {
     console.error("[api/profile/photo] Échec de l'envoi de la photo :", error);
-    logDiag("profile/photo.post", {
-      error:
-        error instanceof Error
-          ? {
-              name: error.name,
-              message: error.message,
-              stack: error.stack?.slice(0, 3000),
-              cause:
-                error.cause instanceof Error
-                  ? `${error.cause.name}: ${error.cause.message}`
-                  : error.cause
-                    ? String(error.cause)
-                    : undefined,
-            }
-          : String(error),
-    });
     throw error;
   }
 });

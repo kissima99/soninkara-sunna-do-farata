@@ -6,7 +6,6 @@ import {
   readRawBody,
 } from "nitro/h3";
 import { normalizeAuthCookieHeader } from "../../../utils/session";
-import { logDiag } from "../../../utils/diag";
 
 const FORWARDED_REQUEST_HEADERS = new Set([
   "accept",
@@ -30,7 +29,6 @@ export default defineHandler(async (event) => {
 
   const baseUrl = (process.env.NEON_AUTH_BASE_URL ?? "").replace(/\/+$/, "");
   if (!baseUrl) {
-    logDiag("auth-proxy.missing-env", { pathname });
     throw createError({
       statusCode: 503,
       statusMessage:

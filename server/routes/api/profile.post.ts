@@ -1,14 +1,7 @@
 import { defineHandler } from "nitro";
-import {
-  createError,
-  getRequestHeader,
-  getRequestURL,
-  readBody,
-  type H3Event,
-} from "nitro/h3";
+import { createError, readBody, type H3Event } from "nitro/h3";
 import { mapProfile, requireSession, type Profile } from "../../utils/currentUser";
 import { sql } from "../../utils/db";
-import { logDiag } from "../../utils/diag";
 
 type ProfileBody = {
   first_name?: string;
@@ -54,30 +47,7 @@ export default defineHandler(async (event) => {
   try {
     return await saveProfile(event);
   } catch (error) {
-    const url = getRequestURL(event);
     console.error("[api/profile] Échec de l'enregistrement du profil :", error);
-    logDiag("profile.post", {
-      error:
-        error instanceof Error
-          ? {
-              name: error.name,
-              message: error.message,
-              stack: error.stack?.slice(0, 3000),
-              cause:
-                error.cause instanceof Error
-                  ? `${error.cause.name}: ${error.cause.message}`
-                  : error.cause
-                    ? String(error.cause)
-                    : undefined,
-            }
-          : String(error),
-      protocol: url.protocol,
-      host: url.host,
-      cookieNames: (getRequestHeader(event, "cookie") ?? "")
-        .split(";")
-        .map((part) => part.split("=")[0].trim())
-        .filter(Boolean),
-    });
     throw error;
   }
 });

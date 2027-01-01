@@ -1,5 +1,4 @@
 import { createError } from "nitro/h3";
-import { logDiag } from "./diag";
 
 const AUTH_TIMEOUT_MS = 8_000;
 
@@ -14,22 +13,6 @@ export type Session = {
 
 function getAuthBaseUrl(): string {
   return (process.env.NEON_AUTH_BASE_URL ?? "").replace(/\/+$/, "");
-}
-
-function describeError(error: unknown) {
-  if (error instanceof Error) {
-    return {
-      name: error.name,
-      message: error.message,
-      cause:
-        error.cause instanceof Error
-          ? `${error.cause.name}: ${error.cause.message}`
-          : error.cause
-            ? String(error.cause)
-            : undefined,
-    };
-  }
-  return { value: String(error) };
 }
 
 function restoreUpstreamCookieName(name: string): string {
@@ -120,10 +103,9 @@ export async function getSessionFromCookie(
 
   const baseUrl = getAuthBaseUrl();
   if (!baseUrl) {
-    logDiag("session.missing-env", {
-      hasAuthBaseUrl: false,
-      hasDatabaseUrl: Boolean(process.env.DATABASE_URL),
-    });
+    console.error(
+      "[auth] NEON_AUTH_BASE_URL manquante : le service de connexion n'est pas configuré.",
+    );
     throw createError({
       statusCode: 503,
       statusMessage:
@@ -136,10 +118,7 @@ export async function getSessionFromCookie(
   let attempt = await fetchSession(baseUrl, cookie);
   if (!attempt.res) attempt = await fetchSession(baseUrl, cookie);
   if (!attempt.res) {
-    logDiag("session.fetch-failed", {
-      error: describeError(attempt.error),
-      baseUrlHost: baseUrl.replace(/^https?:\/\//, "").split("/")[0],
-    });
+    console.error("[auth] service de session injoignable :", attempt.error);
     throw createError({
       statusCode: 503,
       statusMessage:
@@ -149,27 +128,20 @@ export async function getSessionFromCookie(
 
   if (!attempt.res.ok) {
     const body = await attempt.res.text().catch(() => "");
-    logDiag("session.upstream-error", {
-      status: attempt.res.status,
-      body: body.slice(0, 500),
-    });
+    console.error(
+      "[auth] get-session a répondu",
+      attempt.res.status,
+      body.slice(0, 300),
+    );
     return null;
   }
 
   const text = await attempt.res.text().catch(() => "");
   try {
     const session = JSON.parse(text) as Session;
-    if (!session?.user) {
-      logDiag("session.empty", {
-        body: text.slice(0, 500),
-      });
-    }
     return session?.user ? session : null;
   } catch (error) {
-    logDiag("session.parse-error", {
-      error: describeError(error),
-      body: text.slice(0, 500),
-    });
+    console.error("[auth] réponse get-session illisible :", error);
     return null;
   }
 }
