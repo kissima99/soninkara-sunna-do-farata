@@ -1,12 +1,9 @@
 import { defineHandler } from "nitro";
-import { getAuthSession, mapProfile, type Profile } from "../../utils/currentUser";
+import { mapProfile, requireSession, type Profile } from "../../utils/currentUser";
 import { sql } from "../../utils/db";
 
 export default defineHandler(async (event) => {
-  const session = await getAuthSession(event);
-  if (!session?.user) {
-    return { user: null, profile: null };
-  }
+  const session = await requireSession(event);
 
   const [profile] = await sql`
     SELECT *
