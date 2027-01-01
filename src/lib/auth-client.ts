@@ -15,6 +15,8 @@ type SessionState = {
     user: { id: string; name: string; email: string; emailVerified: boolean };
   } | null;
   isPending: boolean;
+  /** Recharge la session côté client après une connexion / vérification. */
+  refetch?: () => Promise<unknown>;
 };
 
 export const useAuthSession = (): SessionState =>

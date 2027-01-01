@@ -100,6 +100,53 @@ export default defineHandler(async (event) => {
     responseHeaders.append("set-cookie", cookie);
   }
 
+  if (!upstream.ok) {
+    // Certaines réponses d'erreur de la passerelle Neon Auth arrivent sans
+    // corps JSON exploitable (page HTML, corps vide, statusText vide) : le SDK
+    // afficherait alors « HTTP 404 » au membre. On normalise le corps pour
+    // toujours renvoyer un message lisible.
+    const raw = await upstream.text().catch(() => "");
+    let payload: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        payload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      payload = null;
+    }
+
+    const rawMessage = payload?.message;
+    const rawStatusMessage = payload?.statusMessage;
+    const upstreamMessage =
+      (typeof rawMessage === "string" ? rawMessage.trim() : "") ||
+      (typeof rawStatusMessage === "string" ? rawStatusMessage.trim() : "");
+
+    if (!upstreamMessage) {
+      console.error(
+        `[auth] réponse ${upstream.status} sans message pour ${method} ${upstreamPath}`,
+      );
+    }
+
+    const message = upstreamMessage || "Le service de connexion a refusé la demande.";
+    responseHeaders.set("content-type", "application/json; charset=utf-8");
+    responseHeaders.delete("content-length");
+    responseHeaders.delete("content-encoding");
+
+    return new Response(
+      JSON.stringify({
+        ...(payload ?? {}),
+        statusCode: upstream.status,
+        message,
+      }),
+      {
+        status: upstream.status,
+        statusText: upstream.statusText || "Error",
+        headers: responseHeaders,
+      },
+    );
+  }
+
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,

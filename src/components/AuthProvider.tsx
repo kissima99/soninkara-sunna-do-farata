@@ -15,6 +15,8 @@ const TOAST_TRANSLATIONS: Record<string, string> = {
   "Email address already registered":
     "Un compte existe déjà avec cet email.",
   "Email verification required": "Vérification de l'email requise.",
+  "Email not verified":
+    "Votre adresse email n'est pas encore vérifiée : saisissez le code reçu par email.",
   "Invalid request parameters": "Requête invalide. Vérifiez les champs saisis.",
   "Password does not meet security requirements":
     "Le mot de passe ne respecte pas les critères de sécurité (8 caractères minimum).",
@@ -37,7 +39,15 @@ function showTranslatedToast({
   message?: string;
 }) {
   if (!message) return;
-  const text = TOAST_TRANSLATIONS[message] ?? message;
+  const trimmed = message.trim();
+  // Erreurs techniques du SDK (« HTTP 404 », « HTTP 500 »…) : jamais affichées
+  // telles quelles au membre.
+  const httpError = /^HTTP\s+(\d{3})/i.exec(trimmed);
+  const text =
+    TOAST_TRANSLATIONS[trimmed] ??
+    (httpError
+      ? `Le service d'authentification a renvoyé une erreur ${httpError[1]}. Merci de réessayer dans un instant.`
+      : trimmed);
   if (variant === "default") toast(text);
   else toast[variant](text);
 }

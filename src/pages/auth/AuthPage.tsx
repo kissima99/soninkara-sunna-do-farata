@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AuthView } from "@neondatabase/auth/react";
 import { Logo } from "@/components/brand/Logo";
 import { Heart, ShieldCheck, Sparkles } from "lucide-react";
+import { SignInForm } from "./SignInForm";
 import "./auth.css";
 
 const TITLES: Record<string, { title: string; subtitle: string }> = {
@@ -87,7 +88,11 @@ export default function AuthPage() {
               <p className="mt-1 text-sm text-ink-light">{copy.subtitle}</p>
             </div>
 
-            <AuthView path={path} redirectTo="/" />
+            {path === "sign-in" ? (
+              <SignInForm />
+            ) : (
+              <AuthView path={path} redirectTo="/" />
+            )}
           </div>
 
           {path === "sign-in" && (

@@ -1,23 +1,34 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { MailCheck } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import { authClient, useAuthSession } from "@/lib/auth-client";
 import { Logo } from "@/components/brand/Logo";
 import { Heart, ShieldCheck, Sparkles } from "lucide-react";
+import { frenchAuthErrorMessage, type AuthApiError } from "@/lib/auth-errors";
 import "./auth.css";
+
+type OtpType = "email-verification" | "sign-in" | "forget-password";
 
 const authApi = authClient as unknown as {
   emailOtp: {
     verifyEmail: (input: { email: string; otp: string }) => Promise<{
-      data?: { session?: unknown } | null;
-      error?: { message?: string } | null;
+      data?: { session?: unknown; user?: unknown; token?: string | null } | null;
+      error?: AuthApiError | null;
     }>;
+    sendVerificationOtp: (input: {
+      email: string;
+      type: OtpType;
+    }) => Promise<{ data?: unknown; error?: AuthApiError | null }>;
   };
   sendVerificationEmail: (input: {
     email: string;
     callbackURL: string;
-  }) => Promise<{ error?: { message?: string } | null }>;
+  }) => Promise<{ error?: AuthApiError | null }>;
+  getSession?: () => Promise<{
+    data?: { user?: unknown } | null;
+    error?: AuthApiError | null;
+  }>;
 };
 
 export default function VerifyEmailPage() {
@@ -25,10 +36,12 @@ export default function VerifyEmailPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { refetch: refetchSession } = useAuthSession();
 
   const emailFromQuery = searchParams.get("email") ?? "";
   const nextParam = searchParams.get("next") ?? "";
   const nextPath = nextParam.startsWith("/") ? nextParam : "/";
+  const shouldAutoSend = searchParams.get("autosend") === "1";
 
   const [email, setEmail] = useState(emailFromQuery);
   const [otp, setOtp] = useState("");
@@ -38,6 +51,65 @@ export default function VerifyEmailPage() {
   } | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
+  const autoSentRef = useRef(false);
+
+  const callbackURL = `${location.pathname}?email=${encodeURIComponent(
+    email.trim(),
+  )}`;
+
+  // Envoie un code à 6 chiffres. La méthode de vérification du projet est
+  // « otp » : le code part par /email-otp/send-verification-otp. On retombe
+  // sur l'endpoint « lien » uniquement s'il n'est pas exposé (404/405/501).
+  const sendCode = useCallback(
+    async (cleanEmail: string): Promise<void> => {
+      try {
+        const result = await authApi.emailOtp.sendVerificationOtp({
+          email: cleanEmail,
+          type: "email-verification",
+        });
+        if (result?.error) throw result.error;
+        return;
+      } catch (error) {
+        const apiError = error as AuthApiError;
+        const status = apiError?.status ?? 0;
+        if (status !== 404 && status !== 405 && status !== 501) {
+          throw apiError;
+        }
+      }
+
+      const fallback = await authApi.sendVerificationEmail({
+        email: cleanEmail,
+        callbackURL,
+      });
+      if (fallback?.error) throw fallback.error;
+    },
+    [callbackURL],
+  );
+
+  useEffect(() => {
+    if (!shouldAutoSend || autoSentRef.current) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail) return;
+
+    autoSentRef.current = true;
+    setResending(true);
+    void (async () => {
+      try {
+        await sendCode(cleanEmail);
+        setMessage({
+          tone: "success",
+          text: "Un code de vérification vient de vous être envoyé par email.",
+        });
+      } catch (error) {
+        setMessage({
+          tone: "error",
+          text: frenchAuthErrorMessage(error as AuthApiError),
+        });
+      } finally {
+        setResending(false);
+      }
+    })();
+  }, [shouldAutoSend, email, sendCode]);
 
   const handleVerify = async (event: FormEvent) => {
     event.preventDefault();
@@ -57,15 +129,28 @@ export default function VerifyEmailPage() {
         email: cleanEmail,
         otp: otp.trim(),
       });
-      if (result?.error) {
-        throw new Error(result.error.message ?? "");
-      }
+      if (result?.error) throw result.error;
+
+      await refetchSession?.();
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      navigate(nextPath, { replace: true });
-    } catch {
+
+      let hasSession = Boolean(
+        result?.data?.session ?? result?.data?.token ?? null,
+      );
+      if (!hasSession) {
+        const session = await authApi.getSession?.().catch(() => null);
+        hasSession = Boolean(session?.data?.user);
+      }
+
+      // L'email est vérifié : si la session est ouverte on entre directement,
+      // sinon on revient à la connexion avec un message de confirmation.
+      navigate(hasSession ? nextPath : "/auth/sign-in?verified=1", {
+        replace: true,
+      });
+    } catch (error) {
       setMessage({
         tone: "error",
-        text: "Code invalide ou expiré. Vérifiez le code reçu par email ou demandez un nouveau code.",
+        text: frenchAuthErrorMessage(error as AuthApiError),
       });
     } finally {
       setVerifying(false);
@@ -85,21 +170,15 @@ export default function VerifyEmailPage() {
     setResending(true);
     setMessage(null);
     try {
-      const result = await authApi.sendVerificationEmail({
-        email: cleanEmail,
-        callbackURL: `${location.pathname}?email=${encodeURIComponent(cleanEmail)}`,
-      });
-      if (result?.error) {
-        throw new Error(result.error.message ?? "");
-      }
+      await sendCode(cleanEmail);
       setMessage({
         tone: "success",
         text: "Un nouveau code de vérification vient de vous être envoyé.",
       });
-    } catch {
+    } catch (error) {
       setMessage({
         tone: "error",
-        text: "Impossible d'envoyer le code pour le moment. Merci de réessayer.",
+        text: frenchAuthErrorMessage(error as AuthApiError),
       });
     } finally {
       setResending(false);
